@@ -11,17 +11,16 @@ import (
 // AV-02: ResolveService return tuple parses into a validated Resolved.
 func TestParseResolveBodyValid(t *testing.T) {
 	body := []any{
-		uint32(3), uint32(4), "pi", "_ssh._tcp", "local.", "home-pi.local.",
-		uint16(22),
-		[]string{"192.168.50.10", "192.168.50.11"},
-		[]string{"desc=home pi", "bare", "k="},
+		int32(3), int32(0), "pi", "_ssh._tcp", "local.", "home-pi.local.",
+		int32(0), "192.168.50.10", uint16(22),
+		[][]byte{[]byte("desc=home pi"), []byte("bare"), []byte("k=")}, uint32(0),
 	}
 	got, err := parseResolveBody(body)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := discovery.Resolved{
-		Addresses: []netip.Addr{netip.MustParseAddr("192.168.50.10"), netip.MustParseAddr("192.168.50.11")},
+		Addresses: []netip.Addr{netip.MustParseAddr("192.168.50.10")},
 		Port:      22, IfIndex: 3,
 		TXT: map[string]string{"desc": "home pi", "bare": "", "k": ""},
 	}
@@ -31,20 +30,24 @@ func TestParseResolveBodyValid(t *testing.T) {
 }
 
 func TestParseResolveBodyRejectsMalformed(t *testing.T) {
-	cases := []struct {
-		name string
-		body []any
-	}{
-		{"too few", []any{uint32(3)}},
-		{"bad port type", []any{uint32(3), uint32(4), "pi", "_ssh._tcp", "local.", "h.local.", "22", []string{}, []string{}}},
-		{"bad address", []any{uint32(3), uint32(4), "pi", "_ssh._tcp", "local.", "h.local.", uint16(22), []string{"not-an-ip"}, []string{}}},
-		{"empty name", []any{uint32(3), uint32(4), "", "_ssh._tcp", "local.", "h.local.", uint16(22), []string{"192.168.50.10"}, []string{}}},
-		{"zero ifindex", []any{uint32(0), uint32(4), "pi", "_ssh._tcp", "local.", "h.local.", uint16(22), []string{"192.168.50.10"}, []string{}}},
+	base := []any{int32(3), int32(0), "pi", "_ssh._tcp", "local.", "h.local.", int32(0), "192.168.50.10", uint16(22), [][]byte{}, uint32(0)}
+	if _, err := parseResolveBody(base[:1]); err == nil {
+		t.Fatal("short reply accepted")
 	}
-	for _, tc := range cases {
+	for _, tc := range []struct {
+		name  string
+		index int
+		value any
+	}{
+		{"bad port type", 8, "22"}, {"bad address", 7, "not-an-ip"},
+		{"empty name", 2, ""}, {"zero ifindex", 0, int32(0)},
+		{"non-local domain", 4, "example.com"}, {"IPv6 browser", 1, int32(1)},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := parseResolveBody(tc.body); err == nil {
-				t.Fatalf("body %+v accepted", tc.body)
+			body := append([]any(nil), base...)
+			body[tc.index] = tc.value
+			if _, err := parseResolveBody(body); err == nil {
+				t.Fatal("invalid reply accepted")
 			}
 		})
 	}
@@ -64,11 +67,11 @@ func TestTXTStringsSorted(t *testing.T) {
 
 // Browser signal shape: ItemNew/ItemRemove mapping.
 func TestBrowserEventMapping(t *testing.T) {
-	e, ok := browserEvent("ItemNew", []any{uint32(2), uint32(4), "nas", "_http._tcp", "local."})
+	e, ok := browserEvent("ItemNew", []any{int32(2), int32(0), "nas", "_http._tcp", "local.", uint32(0)})
 	if !ok || e.Kind != discovery.Added || e.Instance != "nas" || e.IfIndex != 2 || e.Protocol != 4 {
 		t.Fatalf("ItemNew mapped to %+v ok=%v", e, ok)
 	}
-	e, ok = browserEvent("ItemRemove", []any{uint32(2), uint32(4), "nas", "_http._tcp", "local."})
+	e, ok = browserEvent("ItemRemove", []any{int32(2), int32(0), "nas", "_http._tcp", "local.", uint32(0)})
 	if !ok || e.Kind != discovery.Removed {
 		t.Fatalf("ItemRemove mapped to %+v ok=%v", e, ok)
 	}

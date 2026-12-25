@@ -26,7 +26,7 @@ const (
 	serverIface  = "org.freedesktop.Avahi.Server"
 	browserIface = "org.freedesktop.Avahi.ServiceBrowser"
 	groupIface   = "org.freedesktop.Avahi.EntryGroup"
-	protoIPv4    = uint32(4)
+	protoIPv4    = int32(0) // AVAHI_PROTO_INET, not the IP version
 )
 
 // Transport implements discovery.Transport against the system D-Bus.
@@ -48,7 +48,7 @@ func (Transport) Start(ctx context.Context, ifindex int, types []string, ch chan
 	for _, t := range types {
 		var path dbus.ObjectPath
 		if err := server.Call(serverIface+".ServiceBrowserNew", 0,
-			uint32(ifindex), protoIPv4, t, "", uint32(0)).Store(&path); err != nil {
+			int32(ifindex), protoIPv4, t, "local", uint32(0)).Store(&path); err != nil {
 			freeAll()
 			return fmt.Errorf("avahi: browser for %s: %w", t, err)
 		}
@@ -93,14 +93,16 @@ func (Transport) Start(ctx context.Context, ifindex int, types []string, ch chan
 }
 
 func browserEvent(member string, body []any) (discovery.RawEvent, bool) {
-	if len(body) < 5 {
+	if len(body) != 6 {
 		return discovery.RawEvent{}, false
 	}
-	ifindex, ok1 := body[0].(uint32)
-	proto, ok2 := body[1].(uint32)
+	ifindex, ok1 := body[0].(int32)
+	proto, ok2 := body[1].(int32)
 	name, ok3 := body[2].(string)
 	typ, ok4 := body[3].(string)
-	if !ok1 || !ok2 || !ok3 || !ok4 || name == "" || typ == "" {
+	domain, ok5 := body[4].(string)
+	_, ok6 := body[5].(uint32)
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || ifindex <= 0 || proto != protoIPv4 || name == "" || typ == "" || !localDomain(domain) {
 		return discovery.RawEvent{}, false
 	}
 	var kind discovery.Kind
@@ -114,7 +116,7 @@ func browserEvent(member string, body []any) (discovery.RawEvent, bool) {
 	}
 	return discovery.RawEvent{
 		Kind: kind, ServiceType: typ, Instance: name,
-		IfIndex: int(ifindex), Protocol: int(proto),
+		IfIndex: int(ifindex), Protocol: 4,
 	}, true
 }
 
@@ -127,55 +129,55 @@ func (Resolver) Resolve(ctx context.Context, ifindex int, serviceType, instance 
 		return discovery.Resolved{}, fmt.Errorf("avahi: system bus: %w", err)
 	}
 	defer conn.Close()
-	call := conn.Object(serverDest, serverPath).Call(serverIface+".ResolveService", 0,
-		uint32(ifindex), protoIPv4, instance, serviceType, "", uint32(0))
-	select {
-	case <-call.Done:
-	case <-time.After(10 * time.Second):
-		return discovery.Resolved{}, fmt.Errorf("avahi: resolve %s timed out", instance)
-	case <-ctx.Done():
-		return discovery.Resolved{}, ctx.Err()
-	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	call := conn.Object(serverDest, serverPath).CallWithContext(ctx, serverIface+".ResolveService", 0,
+		int32(ifindex), protoIPv4, instance, serviceType, "local", protoIPv4, uint32(0))
 	if call.Err != nil {
 		return discovery.Resolved{}, fmt.Errorf("avahi: resolve %s: %w", instance, call.Err)
 	}
-	return parseResolveBody(call.Body)
+	res, err := parseResolveBody(call.Body)
+	if err == nil && (res.IfIndex != ifindex || call.Body[2] != instance || call.Body[3] != serviceType) {
+		return discovery.Resolved{}, errors.New("avahi: resolve identity mismatch")
+	}
+	return res, err
 }
 
-// parseResolveBody decodes the ResolveService return tuple:
-// (interface, protocol, name, type, domain, host, port, addresses, txt).
+func localDomain(domain string) bool {
+	return strings.EqualFold(strings.TrimSuffix(domain, "."), "local")
+}
+
+// parseResolveBody decodes Avahi's exact ResolveService wire tuple.
 func parseResolveBody(body []any) (discovery.Resolved, error) {
-	if len(body) < 9 {
-		return discovery.Resolved{}, fmt.Errorf("avahi: resolve returned %d values, want 9", len(body))
+	if len(body) != 11 {
+		return discovery.Resolved{}, errors.New("avahi: invalid resolve reply length")
 	}
-	ifindex, ok1 := body[0].(uint32)
+	ifindex, ok1 := body[0].(int32)
+	proto, ok2 := body[1].(int32)
 	name, ok3 := body[2].(string)
 	typ, ok4 := body[3].(string)
-	port, ok7 := body[6].(uint16)
-	addrsRaw, ok8 := body[7].([]string)
-	txtRaw, ok9 := body[8].([]string)
-	if !ok1 || !ok3 || !ok4 || !ok7 || !ok8 || !ok9 {
-		return discovery.Resolved{}, errors.New("avahi: malformed resolve return types")
+	domain, ok5 := body[4].(string)
+	host, ok6 := body[5].(string)
+	addrProto, ok7 := body[6].(int32)
+	addrText, ok8 := body[7].(string)
+	port, ok9 := body[8].(uint16)
+	txt, ok10 := body[9].([][]byte)
+	_, ok11 := body[10].(uint32)
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7 || !ok8 || !ok9 || !ok10 || !ok11 ||
+		ifindex <= 0 || proto != protoIPv4 || addrProto != protoIPv4 || name == "" || typ == "" || !localDomain(domain) || host == "" || port == 0 || len(txt) > 256 {
+		return discovery.Resolved{}, errors.New("avahi: invalid resolve reply")
 	}
-	if ifindex == 0 || name == "" || typ == "" {
-		return discovery.Resolved{}, errors.New("avahi: resolve returned empty identity")
+	addr, err := netip.ParseAddr(addrText)
+	if err != nil || !addr.Is4() {
+		return discovery.Resolved{}, errors.New("avahi: invalid IPv4 resolve address")
 	}
-	addrs := make([]netip.Addr, 0, len(addrsRaw))
-	for _, a := range addrsRaw {
-		addr, err := netip.ParseAddr(a)
-		if err != nil {
-			return discovery.Resolved{}, fmt.Errorf("avahi: resolve address %q: %w", a, err)
-		}
-		addrs = append(addrs, addr)
-	}
-	return discovery.Resolved{
-		Addresses: addrs, Port: int(port), TXT: parseTXT(txtRaw), IfIndex: int(ifindex),
-	}, nil
+	return discovery.Resolved{Addresses: []netip.Addr{addr}, Port: int(port), TXT: parseTXT(txt), IfIndex: int(ifindex)}, nil
 }
 
-func parseTXT(raw []string) map[string]string {
+func parseTXT(raw [][]byte) map[string]string {
 	out := make(map[string]string, len(raw))
-	for _, entry := range raw {
+	for _, b := range raw {
+		entry := string(b)
 		if k, v, ok := strings.Cut(entry, "="); ok {
 			out[k] = v
 		} else {
