@@ -5,12 +5,17 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"os/signal"
+	"syscall"
 
+	"github.com/platten/taildiscovery/internal/app"
 	"github.com/platten/taildiscovery/internal/config"
+	"github.com/platten/taildiscovery/internal/observe"
 )
 
 // version is set at build time via -ldflags "-X main.version=<value>".
@@ -125,7 +130,51 @@ func checkInterface(name string) error {
 	return fmt.Errorf("interface %q does not exist", name)
 }
 
+// runApp validates the config first, then dispatches to the role entry
+// point with signal-driven cancellation. This build ships no Avahi D-Bus
+// or tsnet transport adapters, so Run* fails closed (non-nil deps
+// required) instead of listening anywhere or publishing anything.
 func runApp(args []string, stdout, stderr io.Writer) int {
-	fmt.Fprintln(stderr, "run: application not yet implemented in this build")
-	return 1
+	var path string
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--config":
+			if i+1 >= len(args) {
+				fmt.Fprintln(stderr, "run: --config requires a path")
+				return 2
+			}
+			path = args[i+1]
+			i++
+		default:
+			fmt.Fprintf(stderr, "run: unknown argument %q\n", args[i])
+			return 2
+		}
+	}
+	if path == "" {
+		fmt.Fprintln(stderr, "run: --config <path> is required")
+		return 2
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		fmt.Fprintf(stderr, "run: %v\n", err)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	logger := observe.NewLogger(os.Stderr)
+	var runErr error
+	switch cfg.Role {
+	case config.RoleExporter:
+		runErr = app.RunExporter(ctx, cfg, app.ExporterDeps{Logger: logger})
+	case config.RoleImporter:
+		runErr = app.RunImporter(ctx, cfg, app.ImporterDeps{})
+	default:
+		fmt.Fprintf(stderr, "run: unsupported role %q\n", cfg.Role)
+		return 1
+	}
+	if runErr != nil {
+		fmt.Fprintf(stderr, "run: %v\n", runErr)
+		return 1
+	}
+	return 0
 }

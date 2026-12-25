@@ -164,14 +164,12 @@ func (s *Syncer) Run(ctx context.Context) error {
 func (s *Syncer) pollOnce(ctx context.Context) {
 	now := s.opts.Clock.Now()
 	snap, err := s.fetcher.Fetch(ctx)
-	if err == nil {
+	switch {
+	case err == nil:
 		if aerr := s.engine.Apply(ctx, snap, now); aerr != nil {
 			// Invalid snapshot (schema/site/rollback): fail closed.
 			_ = s.engine.WithdrawAll(ctx)
 		}
-		return
-	}
-	switch {
 	case errors.Is(err, ErrUnauthorized), errors.Is(err, ErrInvalidSnapshot):
 		// Authorization loss or untrustworthy data: withdraw now.
 		_ = s.engine.WithdrawAll(ctx)
@@ -181,4 +179,6 @@ func (s *Syncer) pollOnce(ctx context.Context) {
 	default:
 		_ = s.engine.WithdrawAll(ctx)
 	}
+	// Lease expiry is driven by this poll cadence, not by the fetch.
+	_ = s.engine.Expire(ctx, now)
 }

@@ -198,7 +198,9 @@ func (c *AvahiCollector) handleRaw(ctx context.Context, raw RawEvent, events cha
 		}
 		c.mu.Unlock()
 		c.emit(events, Event{
-			Kind: Removed, ID: raw.Instance, ObservedAt: time.Now(),
+			Kind:        Removed,
+			Observation: policy.Observation{Type: nt, Instance: raw.Instance},
+			ID:          raw.Instance, ObservedAt: time.Now(),
 			Generation: gen, SourceInterface: c.opts.Interface,
 		})
 		return
