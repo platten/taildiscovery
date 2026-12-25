@@ -1,0 +1,32 @@
+[Unit]
+Description=TailDiscovery DNS-SD catalogue relay
+After=network-online.target avahi-daemon.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=taildiscovery
+Group=taildiscovery
+ExecStart=/usr/local/bin/taildiscovery run --config /etc/taildiscovery/config.json
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+UMask=0027
+StateDirectory=taildiscovery
+StateDirectoryMode=0700
+
+# Hardening (milestone 8; verify with systemd-analyze security on the Pi).
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

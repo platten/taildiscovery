@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "role": "exporter",
+  "site": "home",
+  "lan_interface": "eth0",
+  "state_dir": "/var/lib/taildiscovery",
+  "limits": {
+    "max_services": 200,
+    "max_per_peer": 100,
+    "max_addresses": 4,
+    "max_txt_bytes": 1024,
+    "max_lease_seconds": 300,
+    "default_lease_seconds": 120,
+    "poll_interval_seconds": 5,
+    "sync_loss_cutoff_seconds": 30,
+    "max_request_bytes": 1048576
+  },
+  "export_policy": {
+    "rules": [
+      {
+        "service_type": "_ssh._tcp",
+        "ports": [22],
+        "address_cidrs": ["192.168.50.0/24"],
+        "txt_keys": ["desc", "version"]
+      }
+    ]
+  },
+  "peers": [
+    {
+      "id": "node-remote-01",
+      "tag": "tag:importer",
+      "site": "home",
+      "max_services": 100
+    }
+  ]
+}
