@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<link rel="stylesheet" href="/static/console.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="layout">
+  <nav class="sidebar" aria-label="Primary">
+    <p class="brand">TailDiscovery Console</p>
+    <ul>
+      <li><a href="/" {{if eq .Page "overview"}}aria-current="page"{{end}}>Overview</a></li>
+      <li><a href="/services" {{if eq .Page "services"}}aria-current="page"{{end}}>Services</a></li>
+      <li><a href="/peers" {{if eq .Page "peers"}}aria-current="page"{{end}}>Peers</a></li>
+      <li><a href="/policies" {{if eq .Page "policies"}}aria-current="page"{{end}}>Policies</a></li>
+      <li><a href="/activity" {{if eq .Page "activity"}}aria-current="page"{{end}}>Activity</a></li>
+      <li><a href="/diagnostics" {{if eq .Page "diagnostics"}}aria-current="page"{{end}}>Diagnostics</a></li>
+      <li><a href="/settings" {{if eq .Page "settings"}}aria-current="page"{{end}}>Settings</a></li>
+    </ul>
+    <p class="identity">Signed in as {{.Principal}} ({{.Role}})</p>
+  </nav>
+  <div class="content">
+    <header>
+      <p class="banner" role="note">SYNTHETIC FIXTURES ONLY — no live discovery data. Live discovery unavailable.</p>
+      <h1>{{.Title}} — {{.Page}}</h1>
+    </header>
+    <main id="main">
+{{if eq .Page "overview"}}
+      <section aria-label="Overview">
+        <p class="banner banner-warning">Live discovery unavailable. Counts below come from synthetic fixtures only; no health is claimed.</p>
+        <ul class="cards">
+          <li><strong>{{len .Services}}</strong><span>fixture services</span></li>
+          <li><strong>{{len .Peers}}</strong><span>fixture peers</span></li>
+          <li><strong>{{len .Policies}}</strong><span>fixture policies</span></li>
+          <li><strong>{{len .Activity}}</strong><span>fixture activity entries</span></li>
+        </ul>
+        <p>Use the navigation to inspect synthetic services, peers, policies, and activity.</p>
+      </section>
+{{else if eq .Page "services"}}
+      <section aria-label="Services">
+{{if .DetailMode}}
+        <h2>Service {{.Detail.ID}}</h2>
+        <dl>
+          <dt>Name</dt><dd>{{.Detail.Name}}</dd>
+          <dt>Type</dt><dd>{{.Detail.Type}}</dd>
+          <dt>Host</dt><dd>{{.Detail.Host}}</dd>
+          <dt>Port</dt><dd>{{.Detail.Port}}</dd>
+          <dt>Status</dt><dd>{{.Detail.Status}}</dd>
+        </dl>
+        <p><a href="/services">Back to services</a></p>
+{{else}}
+        <form class="search" action="/services" method="get" role="search" aria-label="Services">
+          <label for="service-search">Find a service</label>
+          <div><input id="service-search" name="q" type="search" maxlength="128" value="{{.Search}}" placeholder="Name, type or host"><button type="submit">Search</button>{{if .Search}} <a href="/services">Clear</a>{{end}}</div>
+        </form>
+        <p>{{if .Filtered}}Showing {{.Filtered}} of {{.Total}} fixture services. Page {{.PageNum}} of {{.TotalPages}}.{{else}}No fixture services match your search.{{end}}</p>
+{{if .Filtered}}
+        <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>Name</th><th>Type</th><th>Host</th><th>Port</th><th>Status</th></tr></thead>
+          <tbody>
+{{range .Services}}
+            <tr><td><a href="/services?id={{.ID}}">{{.ID}}</a></td><td>{{.Name}}</td><td>{{.Type}}</td><td>{{.Host}}</td><td>{{.Port}}</td><td><span class="chip">{{.Status}}</span></td></tr>
+{{end}}
+          </tbody>
+        </table>
+        </div>
+        <nav aria-label="Pagination">
+{{if .HasPrev}}<a href="/services?q={{.Search}}&amp;per_page={{.PerPage}}&amp;page={{sub .PageNum 1}}">Previous</a>{{end}}
+          <span>Page {{.PageNum}} of {{.TotalPages}}</span>
+{{if .HasNext}}<a href="/services?q={{.Search}}&amp;per_page={{.PerPage}}&amp;page={{add .PageNum 1}}">Next</a>{{end}}
+        </nav>
+{{end}}
+{{end}}
+      </section>
+{{else if eq .Page "peers"}}
+      <section aria-label="Peers">
+        <p class="banner banner-warning">Live discovery unavailable — fixture peers only.</p>
+        <div class="table-wrap">
+        <table>
+          <thead><tr><th>Login</th><th>Host</th><th>Address</th><th>Status</th></tr></thead>
+          <tbody>
+{{range .Peers}}
+            <tr><td>{{.Login}}</td><td>{{.Host}}</td><td>{{.Address}}</td><td><span class="chip">{{.Status}}</span></td></tr>
+{{end}}
+          </tbody>
+        </table>
+        </div>
+      </section>
+{{else if eq .Page "policies"}}
+      <section aria-label="Policies">
+        <p>Read-only fixture policies. No editing controls are provided.</p>
+        <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Effect</th><th>Detail</th><th>Enabled</th></tr></thead>
+          <tbody>
+{{range .Policies}}
+            <tr><td>{{.Name}}</td><td>{{.Effect}}</td><td>{{.Detail}}</td><td>{{.Enabled}}</td></tr>
+{{end}}
+          </tbody>
+        </table>
+        </div>
+      </section>
+{{else if eq .Page "activity"}}
+      <section aria-label="Activity">
+        <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Outcome</th></tr></thead>
+          <tbody>
+{{range .Activity}}
+            <tr><td>{{.Time}}</td><td>{{.Actor}}</td><td>{{.Action}}</td><td>{{.Outcome}}</td></tr>
+{{end}}
+          </tbody>
+        </table>
+        </div>
+      </section>
+{{else if eq .Page "diagnostics"}}
+      <section aria-label="Diagnostics">
+        <p class="banner banner-warning">Live discovery unavailable. No health claims are made.</p>
+        <dl>
+          <dt>Server</dt><dd>{{.Diagnostics.Server}}</dd>
+          <dt>Go version</dt><dd>{{.Diagnostics.GoVersion}}</dd>
+          <dt>OS / architecture</dt><dd>{{.Diagnostics.GOOS}} / {{.Diagnostics.GOARCH}}</dd>
+          <dt>Origin</dt><dd>{{.Diagnostics.Origin}}</dd>
+          <dt>Address</dt><dd>{{.Diagnostics.Address}}</dd>
+          <dt>Admin principals</dt><dd>{{.Diagnostics.Admins}}</dd>
+          <dt>Viewer principals</dt><dd>{{.Diagnostics.Viewers}}</dd>
+          <dt>Live discovery</dt><dd>{{.Diagnostics.Live}}</dd>
+        </dl>
+      </section>
+{{else if eq .Page "settings"}}
+      <section aria-label="Settings">
+        <p>Read-only settings. No secrets are shown and no changes can be made here.</p>
+        <dl>
+          <dt>Origin</dt><dd>{{.Origin}}</dd>
+          <dt>Address</dt><dd>{{.Address}}</dd>
+          <dt>Admin principals</dt><dd>{{.Admins}}</dd>
+          <dt>Viewer principals</dt><dd>{{.Viewers}}</dd>
+          <dt>Live discovery</dt><dd>Unavailable</dd>
+        </dl>
+      </section>
+{{end}}
+    </main>
+  </div>
+</div>
+</body>
+</html>
