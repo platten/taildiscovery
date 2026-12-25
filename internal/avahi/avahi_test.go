@@ -53,14 +53,14 @@ func TestParseResolveBodyRejectsMalformed(t *testing.T) {
 	}
 }
 
-// TXT encoding for AddService: sorted, deterministic.
-func TestTXTStringsSorted(t *testing.T) {
-	got := txtStrings(map[string]string{"z": "1", "a": "2", "empty": ""})
-	want := []string{"a=2", "empty=", "z=1"}
+// TXT encoding for AddService: sorted, deterministic, aay-typed.
+func TestTXTBytesSorted(t *testing.T) {
+	got := txtBytes(map[string]string{"z": "1", "a": "2", "empty": ""})
+	want := [][]byte{[]byte("a=2"), []byte("empty="), []byte("z=1")}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got := txtStrings(nil); len(got) != 0 {
+	if got := txtBytes(nil); len(got) != 0 {
 		t.Fatalf("nil TXT gave %v", got)
 	}
 }

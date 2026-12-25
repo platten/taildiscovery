@@ -191,7 +191,7 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		}
 		collector := discovery.NewAvahiCollector(discovery.Options{
 			Site: cfg.Site, Interface: cfg.LANInterface,
-			InterfaceResolver: avahi.EntryGroupTransport{},
+			InterfaceResolver: avahi.NewEntryGroupTransport(),
 			Transport:         avahi.Transport{},
 			Resolver:          avahi.Resolver{},
 			Types:             types,
@@ -215,12 +215,13 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "run: %v\n", err)
 			return 1
 		}
-		pub, err := publish.NewAvahiPublisher(
-			avahi.EntryGroupTransport{}, avahi.EntryGroupTransport{}, cfg.PublishInterface)
+		eg := avahi.NewEntryGroupTransport()
+		pub, err := publish.NewAvahiPublisher(eg, eg, cfg.PublishInterface)
 		if err != nil {
 			fmt.Fprintf(stderr, "run: %v\n", err)
 			return 1
 		}
+		defer eg.Close()
 		if err := app.RunImporter(ctx, cfg, app.ImporterDeps{
 			Fetcher: fetcher, Publisher: pub,
 		}); err != nil {
