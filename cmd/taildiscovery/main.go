@@ -71,10 +71,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
+// loadRuntimeConfig ensures the container's Avahi allowlist and the
+// application agree before either role can start.
+func loadRuntimeConfig(path string) (config.Config, error) {
+	cfg, err := config.Load(path)
+	if err != nil {
+		return cfg, err
+	}
+	if iface := os.Getenv("TAILDISCOVERY_AVAHI_IFACE"); iface != "" &&
+		(iface != cfg.LANInterface || (cfg.Role == config.RoleImporter && iface != cfg.PublishInterface)) {
+		return config.Config{}, fmt.Errorf("TAILDISCOVERY_AVAHI_IFACE %q must match the configured LAN and any publication interface", iface)
+	}
+	return cfg, nil
+}
+
 // validateConfig loads and validates a config file. It performs no
 // network access and no mutation.
 func validateConfig(path string, stdout, stderr io.Writer) int {
-	if _, err := config.Load(path); err != nil {
+	if _, err := loadRuntimeConfig(path); err != nil {
 		fmt.Fprintf(stderr, "validate-config: %v\n", err)
 		return 1
 	}
@@ -160,7 +174,7 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "run: --config <path> is required")
 		return 2
 	}
-	cfg, err := config.Load(path)
+	cfg, err := loadRuntimeConfig(path)
 	if err != nil {
 		fmt.Fprintf(stderr, "run: %v\n", err)
 		return 1

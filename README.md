@@ -21,10 +21,9 @@ reconciliation engine, and application composition. Real Avahi D-Bus
 and unit-tested at their parsing/authorization boundaries; `run` is wired
 to them.
 
-**Not yet verified on real hardware:** live Avahi daemon behavior,
-test-tailnet authorization/revocation, and Pi execution (milestones
-3/4/6/8 gates). No real tailnet, Avahi daemon, or Pi acceptance has been
-claimed — see `docs/evidence.md`.
+For the AMD64 Unraid target, see [Docker deployment](deploy/DOCKER.md).
+Local Docker smoke and isolated Avahi checks are not a substitute for
+physical Unraid or live tailnet acceptance — see `docs/evidence.md`.
 
 ## Build and test
 

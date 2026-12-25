@@ -1,7 +1,6 @@
 # TailDiscovery on Docker — exporter and importer share one image.
-# Host networking is required: Avahi needs the host's LAN interface for
-# mDNS multicast and raw sockets. Do not also run avahi-daemon on the
-# host — the container owns discovery.
+# Host networking gives Avahi access to the selected LAN interface for
+# mDNS multicast. Verify coexistence with any host responder before use.
 #
 #   docker compose up -d taildiscovery-exporter
 #
@@ -13,12 +12,15 @@ services:
     image: taildiscovery:dev
     container_name: taildiscovery-exporter
     network_mode: host
-    cap_add:
+    cap_drop:
       - NET_ADMIN
       - NET_RAW
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     environment:
       TAILDISCOVERY_CONFIG: /config/exporter.json
+      TAILDISCOVERY_AVAHI_IFACE: ${TAILDISCOVERY_AVAHI_IFACE:?set the trusted LAN interface}
       # TS_AUTHKEY: tskey-client-...   # first enrollment only
     volumes:
       - ./docker/config:/config:ro
@@ -31,12 +33,13 @@ services:
   #   image: taildiscovery:dev
   #   container_name: taildiscovery-importer
   #   network_mode: host
-  #   cap_add:
+  #   cap_drop:
   #     - NET_ADMIN
   #     - NET_RAW
   #   restart: unless-stopped
   #   environment:
   #     TAILDISCOVERY_CONFIG: /config/importer.json
+  #     TAILDISCOVERY_AVAHI_IFACE: ${TAILDISCOVERY_AVAHI_IFACE:?set the trusted LAN interface}
   #   volumes:
   #     - ./docker/config:/config:ro
   #     - taildiscovery-importer-state:/state

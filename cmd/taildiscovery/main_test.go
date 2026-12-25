@@ -47,6 +47,14 @@ func TestValidateConfigEmptyPathFails(t *testing.T) {
 	}
 }
 
+func TestDockerRejectsMismatchedAvahiInterface(t *testing.T) {
+	t.Setenv("TAILDISCOVERY_AVAHI_IFACE", "br0")
+	var out, errOut bytes.Buffer
+	if code := run([]string{"validate-config", "../../docker/config/exporter.json"}, &out, &errOut); code == 0 {
+		t.Fatal("accepted config for eth0 with Avahi restricted to br0")
+	}
+}
+
 func TestRunBadArgsFail(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := run([]string{"run", "--config", "/nonexistent/nope.json"}, &out, &errOut); code == 0 {

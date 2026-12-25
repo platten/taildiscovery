@@ -67,10 +67,16 @@ TXT). `run` is wired to real tsnet + Avahi adapters; without a control
 server / D-Bus daemon it fails at startup. Live two-LAN E2E is
 **UNVERIFIED**.
 
-## Milestone 8 — Pi hardening
+## Milestone 8 — AMD64 Unraid container
 
-**UNVERIFIED** — requires physical Raspberry Pi 4.
+Local `make docker-amd64` and `make docker-smoke` passed. The smoke runs the
+AMD64 image under emulation, validates both mounted role configs, checks
+rejection without a trusted interface, and exercises real Avahi/D-Bus
+startup and the app's UID, capability and state-access boundaries with a
+probe in place of tsnet startup. It does not exercise Unraid host networking.
+Physical Unraid startup, LAN multicast coexistence and live tailnet
+acceptance are **UNVERIFIED**. The previous Pi path is optional.
 
 ## Milestone 9 — security acceptance / release
 
-**UNVERIFIED** — fuzz soak, 24h Pi soak, signing and SBOM pending.
+**UNVERIFIED** — fuzz soak, 24h Unraid soak, signing and SBOM pending.

@@ -1,25 +1,35 @@
 #!/bin/sh
-# Starts the container's own system D-Bus and Avahi daemon, then execs
-# taildiscovery. With command-line arguments, execs taildiscovery
-# directly (version / validate-config / doctor, no daemons).
+# Bootstrap the private discovery daemons; never run TailDiscovery as root.
 set -eu
+umask 077
+
+as_app() {
+    exec setpriv --reuid=65532 --regid=65532 --clear-groups \
+        --bounding-set=-all --no-new-privs taildiscovery "$@"
+}
 
 if [ "$#" -gt 0 ]; then
-    exec taildiscovery "$@"
+    as_app "$@"
 fi
 
-mkdir -p /run/dbus /var/lib/avahi
-dbus-daemon --system --fork
-# Wait for the system bus socket (bounded).
-i=0
-while [ ! -S /run/dbus/system_bus_socket ] && [ "$i" -lt 50 ]; do
-    i=$((i + 1)); sleep 0.1
-done
-if [ ! -S /run/dbus/system_bus_socket ]; then
-    echo "entrypoint: system D-Bus socket did not appear" >&2
+iface=${TAILDISCOVERY_AVAHI_IFACE:-}
+case "$iface" in
+    ''|lo|tailscale0|*[!a-zA-Z0-9_.-]*)
+        echo 'entrypoint: set TAILDISCOVERY_AVAHI_IFACE to the trusted LAN interface' >&2
+        exit 1 ;;
+esac
+if [ ! -d "/sys/class/net/$iface" ]; then
+    echo "entrypoint: interface $iface is absent" >&2
     exit 1
 fi
-
-avahi-daemon -D &
-echo "entrypoint: dbus + avahi-daemon started; running taildiscovery with ${TAILDISCOVERY_CONFIG:-/config/exporter.json}"
-exec taildiscovery run --config "${TAILDISCOVERY_CONFIG:-/config/exporter.json}"
+config=${TAILDISCOVERY_CONFIG:-/config/exporter.json}
+setpriv --reuid=65532 --regid=65532 --clear-groups --bounding-set=-all --no-new-privs \
+    taildiscovery validate-config "$config"
+printf '[server]\nallow-interfaces=%s\nuse-ipv6=no\n[wide-area]\nenable-wide-area=no\n[publish]\npublish-addresses=no\npublish-hinfo=no\npublish-workstation=no\n[reflector]\nenable-reflector=no\n' "$iface" > /run/taildiscovery-avahi.conf
+# Avahi chroots after reading this config; its reload is not supported here.
+dbus-daemon --system --fork
+avahi-daemon -f /run/taildiscovery-avahi.conf -D
+# Verify the private bus actually serves Avahi before starting tsnet.
+dbus-send --system --print-reply --reply-timeout=3000 --dest=org.freedesktop.Avahi \
+    / org.freedesktop.Avahi.Server.GetVersionString >/dev/null
+as_app run --config "$config"

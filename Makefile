@@ -40,12 +40,11 @@ docker:
 	docker build --build-arg VERSION=$(VERSION) -t taildiscovery:$(VERSION) .
 
 docker-amd64:
-	docker buildx build --platform linux/amd64 --build-arg VERSION=$(VERSION) -t taildiscovery:$(VERSION)-amd64 .
+	docker buildx build --platform linux/amd64 --load --build-arg VERSION=$(VERSION) -t taildiscovery:$(VERSION)-amd64 .
 
-# Smoke: entrypoint starts dbus+avahi, then taildiscovery fails fast on
-# a missing config — proving the daemon layer came up.
+DOCKER_SMOKE_IMAGE ?= taildiscovery:$(VERSION)-amd64
 docker-smoke:
-	docker run --rm --network host --cap-add NET_ADMIN --cap-add NET_RAW -e TAILDISCOVERY_CONFIG=/config/missing.json taildiscovery:$(VERSION) > /tmp/td-smoke.log 2>&1; test $$? -ne 0 && tail -3 /tmp/td-smoke.log
+	sh integration/container-smoke.sh $(DOCKER_SMOKE_IMAGE)
 
 release: build-arm64
 	cd dist && shasum -a 256 taildiscovery-linux-arm64 > taildiscovery-linux-arm64.sha256

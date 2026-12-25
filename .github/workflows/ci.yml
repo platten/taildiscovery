@@ -3,6 +3,7 @@ name: ci
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -35,14 +36,72 @@ jobs:
       - name: AMD64 cross-build (build only, not execution)
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/taildiscovery-linux-amd64 ./cmd/taildiscovery
 
+  # Build each architecture natively, smoke-test the loaded image, and
+  # only then push those exact tested bytes to GHCR.
   docker:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            platform: linux/amd64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
     steps:
       - uses: actions/checkout@v4
-      - name: Build Docker image (amd64, not pushed)
+      - uses: docker/setup-buildx-action@v3
+      - name: Build ${{ matrix.platform }} (load only, not pushed)
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64
+          platforms: ${{ matrix.platform }}
           push: false
-          tags: taildiscovery:ci
+          load: true
+          tags: taildiscovery:ci-${{ matrix.arch }}
+          build-args: VERSION=${{ github.sha }}
+      - name: Assert image platform
+        run: |
+          actual="$(docker image inspect "taildiscovery:ci-${{ matrix.arch }}" --format '{{.Os}}/{{.Architecture}}')"
+          test "$actual" = "${{ matrix.platform }}" || { echo "expected ${{ matrix.platform }}, got $actual" >&2; exit 1; }
+      - name: Smoke-test ${{ matrix.platform }} runtime
+        run: PLATFORM=${{ matrix.platform }} make docker-smoke DOCKER_SMOKE_IMAGE=taildiscovery:ci-${{ matrix.arch }}
+      - name: Push tested image to GHCR (push events only)
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "taildiscovery:ci-${{ matrix.arch }}" "ghcr.io/${{ github.repository }}:linux-${{ matrix.arch }}-${{ github.sha }}"
+          docker push "ghcr.io/${{ github.repository }}:linux-${{ matrix.arch }}-${{ github.sha }}"
+
+  # Assemble the multi-arch index only after both per-arch legs passed.
+  docker-manifest:
+    needs: docker
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - name: Assemble multi-arch index
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tags=("ghcr.io/${{ github.repository }}:sha-${{ github.sha }}")
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            tags+=("ghcr.io/${{ github.repository }}:main")
+          fi
+          case "${{ github.ref }}" in
+            refs/tags/v*) tags+=("ghcr.io/${{ github.repository }}:${{ github.ref_name }}") ;;
+          esac
+          docker buildx imagetools create "${tags[@]}" \
+            "ghcr.io/${{ github.repository }}:linux-amd64-${{ github.sha }}" \
+            "ghcr.io/${{ github.repository }}:linux-arm64-${{ github.sha }}"
+      - name: Verify published index
+        run: docker buildx imagetools inspect "ghcr.io/${{ github.repository }}:sha-${{ github.sha }}"
