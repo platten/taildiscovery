@@ -9,12 +9,12 @@
   <Registry>https://hub.docker.com/</Registry>
   <Network>host</Network>
   <Privileged>false</Privileged>
-  <ExtraParams>--cap-drop=NET_ADMIN --cap-drop=NET_RAW --security-opt=no-new-privileges:true --stop-timeout=15</ExtraParams>
+  <ExtraParams>--cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add SETPCAP --security-opt=no-new-privileges:true --stop-timeout=15</ExtraParams>
   <Support>https://github.com/platten/taildiscovery</Support>
   <Description>Discovers approved DNS-SD services on the LAN and republishes them over Tailscale. Runs its own Avahi daemon + system D-Bus; requires host networking.</Description>
   <Category>Network:DNS</Category>
-  <Config Name="Config Path" Type="Path" Target="/config" Default="/mnt/user/appdata/taildiscovery/config" Mode="ro" Description="Directory holding exporter.json or importer.json. Set TAILDISCOVERY_CONFIG to the file inside it." Required="true" Mask="false"/>
-  <Config Name="State Path" Type="Path" Target="/state" Default="/mnt/user/appdata/taildiscovery/state" Mode="rw" Description="tsnet state (node identity). Persistent; never commit or share it." Required="true" Mask="false"/>
+  <Config Name="Config Path" Type="Path" Target="/config" Default="/mnt/fast/appdata/TailDiscovery/config" Mode="ro" Description="Directory holding exporter.json or importer.json. Set TAILDISCOVERY_CONFIG to the file inside it." Required="true" Mask="false"/>
+  <Config Name="State Path" Type="Path" Target="/state" Default="/mnt/fast/appdata/TailDiscovery/state" Mode="rw" Description="tsnet state (node identity). Persistent; never commit or share it." Required="true" Mask="false"/>
   <Config Name="Config File" Type="Variable" Target="TAILDISCOVERY_CONFIG" Default="/config/exporter.json" Description="Path inside the container to the role config (e.g. /config/exporter.json or /config/importer.json)." Required="true" Mask="false"/>
   <Config Name="Trusted LAN Interface" Type="Variable" Target="TAILDISCOVERY_AVAHI_IFACE" Default="" Description="Exact host interface name. Must match the role config LAN interface (and publish interface for importer)." Required="true" Mask="false"/>
   <Config Name="Tailscale Auth Key" Type="Variable" Target="TS_AUTHKEY" Default="" Description="One-time scoped auth key for first enrollment only. Leave blank and approve the URL in the logs instead. Never commit this." Required="false" Mask="true"/>

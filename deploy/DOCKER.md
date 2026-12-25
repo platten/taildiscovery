@@ -36,9 +36,9 @@ actual image reference rather than the local `taildiscovery:dev-amd64` tag.
    mode `0700`. For example, for a **new** exporter installation:
 
    ```sh
-   install -d -m 0700 -o 65532 -g 65532 /mnt/user/appdata/taildiscovery/state
+   install -d -m 0700 -o 65532 -g 65532 /mnt/fast/appdata/TailDiscovery/state
    docker run --rm --network none \
-     -v /mnt/user/appdata/taildiscovery/config:/config:ro \
+     -v /mnt/fast/appdata/TailDiscovery/config:/config:ro \
      taildiscovery:dev-amd64 validate-config /config/exporter.json
    ```
 
@@ -60,7 +60,7 @@ or enter these settings manually:
 - Network: **Host** (needed for this packaging to use the selected LAN NIC).
   No Docker port mappings. The API listens inside embedded Tailscale only.
 - Privileged: **Off**. Extra Parameters:
-  `--cap-drop=NET_ADMIN --cap-drop=NET_RAW --security-opt=no-new-privileges:true --stop-timeout=15`.
+  `--cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add SETPCAP --security-opt=no-new-privileges:true --stop-timeout=15`.
 - Volume mappings: appdata config → `/config` (read-only); private state →
   `/state` (read/write). The bootstrap starts its own D-Bus and Avahi;
   TailDiscovery then runs as UID 65532 with no capabilities.
@@ -81,7 +81,31 @@ TailDiscovery does not forward application traffic or change tailnet routes.
 Compose uses the same layout. Set `TAILDISCOVERY_AVAHI_IFACE` before
 running `docker compose config` or starting the exporter.
 
-**Verification boundary:** AMD64 image and isolated-container smoke tests
-are local checks. Physical Unraid startup, LAN multicast coexistence,
-tailnet enrollment/authorization and two-LAN client connectivity remain
-release gates. Nothing was installed on Unraid as part of this work.
+**Verification boundary:** This host-network setup is for the alpha relay,
+not the isolated production Console. Confirm Avahi responds on its private
+bus, then verify enrollment, LAN browse and resolution, peer authorization,
+and two-LAN client connectivity on the target. Docker reporting `Up` is
+not a readiness check: the relay waits up to 60 seconds for Tailscale at
+startup, and a restart policy can retry while enrollment is pending. Use
+the latest login URL shown in the container logs.
+
+## Console preview (synthetic only)
+
+The same image carries the loopback-only, read-only console preview
+(`cmd/console-preview`): synthetic fixtures, per-launch HTTP Basic
+credentials, no tailnet, no live data. It is not the production console.
+
+```sh
+docker run -d --name taildiscovery-console --network host \
+  --restart unless-stopped \
+  --cap-drop=NET_ADMIN --cap-drop=NET_RAW \
+  --security-opt=no-new-privileges:true \
+  taildiscovery:console-amd64 console-preview -addr 127.0.0.1:8080
+```
+
+Read the URL, username, and password from `docker logs taildiscovery-console`
+(a new password is generated on every start). Reach it only through an SSH
+tunnel, e.g. `ssh -L 8080:127.0.0.1:8080 root@<nas>` then open
+`http://127.0.0.1:8080/`. The listener binds host loopback only; direct
+LAN access to port 8080 must fail. The production console (separate node,
+Tailscale Serve, live data) is not yet built.
