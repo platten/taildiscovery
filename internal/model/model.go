@@ -169,11 +169,10 @@ func ValidateTarget(s string) error {
 	return nil
 }
 
-// ValidateAddress canonicalizes a (possibly IPv4-mapped) address and
-// requires it to be a private IPv4 address inside one of allowed.
-// IPv6, public, loopback, unspecified, multicast, link-local, and
-// broadcast addresses are always rejected in v1.
-func ValidateAddress(a netip.Addr, allowed []netip.Prefix) error {
+// ValidatePrivateIPv4 reports whether a (possibly mapped) address is a
+// private unicast IPv4 address. IPv6, public, loopback, unspecified,
+// multicast, link-local, and broadcast addresses are rejected.
+func ValidatePrivateIPv4(a netip.Addr) error {
 	if !a.IsValid() {
 		return errors.New("address is invalid")
 	}
@@ -182,12 +181,22 @@ func ValidateAddress(a netip.Addr, allowed []netip.Prefix) error {
 		return fmt.Errorf("address %s: only IPv4 is supported", a)
 	}
 	if a.IsUnspecified() || a.IsLoopback() || a.IsMulticast() ||
-		a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a.IsPrivate() == false {
+		a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || !a.IsPrivate() {
 		return fmt.Errorf("address %s is not a private unicast IPv4 address", a)
 	}
 	if a == netip.MustParseAddr("255.255.255.255") {
 		return fmt.Errorf("address %s is the broadcast address", a)
 	}
+	return nil
+}
+
+// ValidateAddress canonicalizes a (possibly IPv4-mapped) address and
+// requires it to be a private IPv4 address inside one of allowed.
+func ValidateAddress(a netip.Addr, allowed []netip.Prefix) error {
+	if err := ValidatePrivateIPv4(a); err != nil {
+		return err
+	}
+	a = a.Unmap()
 	for _, p := range allowed {
 		if p.Contains(a) {
 			return nil
