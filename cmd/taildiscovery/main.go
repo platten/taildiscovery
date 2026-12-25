@@ -7,7 +7,10 @@ package main
 import (
 	"fmt"
 	"io"
+	"net"
 	"os"
+
+	"github.com/platten/taildiscovery/internal/config"
 )
 
 // version is set at build time via -ldflags "-X main.version=<value>".
@@ -57,21 +60,69 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// validateConfig, doctor and runApp are implemented against internal/config
-// and internal/app in milestone 1. Until then they fail closed without side
-// effects so no configuration is ever trusted by accident.
+// validateConfig loads and validates a config file. It performs no
+// network access and no mutation.
 func validateConfig(path string, stdout, stderr io.Writer) int {
-	if _, err := os.Stat(path); err != nil {
-		fmt.Fprintf(stderr, "validate-config: cannot read config: %v\n", err)
+	if _, err := config.Load(path); err != nil {
+		fmt.Fprintf(stderr, "validate-config: %v\n", err)
 		return 1
 	}
-	fmt.Fprintln(stderr, "validate-config: config validation not yet implemented in this build")
-	return 1
+	fmt.Fprintf(stdout, "config %s is valid\n", path)
+	return 0
 }
 
+// doctor performs read-only local checks: config validity and interface
+// existence. It never mutates state or probes the network.
 func doctor(args []string, stdout, stderr io.Writer) int {
-	fmt.Fprintln(stderr, "doctor: not yet implemented in this build")
-	return 1
+	var path string
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--config":
+			if i+1 >= len(args) {
+				fmt.Fprintln(stderr, "doctor: --config requires a path")
+				return 2
+			}
+			path = args[i+1]
+			i++
+		default:
+			fmt.Fprintf(stderr, "doctor: unknown argument %q\n", args[i])
+			return 2
+		}
+	}
+	if path == "" {
+		fmt.Fprintln(stderr, "doctor: --config <path> is required")
+		return 2
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		fmt.Fprintf(stderr, "doctor: %v\n", err)
+		return 1
+	}
+	if err := checkInterface(cfg.LANInterface); err != nil {
+		fmt.Fprintf(stderr, "doctor: %v\n", err)
+		return 1
+	}
+	if cfg.Role == config.RoleImporter {
+		if err := checkInterface(cfg.PublishInterface); err != nil {
+			fmt.Fprintf(stderr, "doctor: %v\n", err)
+			return 1
+		}
+	}
+	fmt.Fprintf(stdout, "doctor: config ok (role=%s site=%s interface=%s)\n", cfg.Role, cfg.Site, cfg.LANInterface)
+	return 0
+}
+
+func checkInterface(name string) error {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return fmt.Errorf("list interfaces: %w", err)
+	}
+	for _, iface := range ifs {
+		if iface.Name == name {
+			return nil
+		}
+	}
+	return fmt.Errorf("interface %q does not exist", name)
 }
 
 func runApp(args []string, stdout, stderr io.Writer) int {
