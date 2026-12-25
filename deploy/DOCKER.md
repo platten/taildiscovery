@@ -45,6 +45,12 @@ actual image reference rather than the local `taildiscovery:dev-amd64` tag.
    Ensure the config is readable by UID 65532. Never copy the same state
    directory to another node or store enrollment keys in config.
 
+The multi-arch image is published by CI to
+`ghcr.io/platten/taildiscovery:main` (and `:sha-<commit>`) on every push
+to `main`, after each architecture passes its smoke test. To deploy
+without building, `docker pull ghcr.io/platten/taildiscovery:main` and
+use that reference instead of `taildiscovery:dev-amd64`.
+
 ## Unraid container settings
 
 Use [`unraid/taildiscovery.xml`](unraid/taildiscovery.xml) as a starter
