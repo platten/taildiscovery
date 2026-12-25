@@ -100,7 +100,9 @@ jobs:
           case "${{ github.ref }}" in
             refs/tags/v*) tags+=("ghcr.io/${{ github.repository }}:${{ github.ref_name }}") ;;
           esac
-          docker buildx imagetools create "${tags[@]}" \
+          args=()
+          for tag in "${tags[@]}"; do args+=(-t "$tag"); done
+          docker buildx imagetools create "${args[@]}" \
             "ghcr.io/${{ github.repository }}:linux-amd64-${{ github.sha }}" \
             "ghcr.io/${{ github.repository }}:linux-arm64-${{ github.sha }}"
       - name: Verify published index

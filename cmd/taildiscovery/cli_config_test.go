@@ -66,10 +66,20 @@ func TestDoctorBadConfigFails(t *testing.T) {
 // name a real interface; find one dynamically.
 func TestDoctorWithRealInterface(t *testing.T) {
 	ifs, err := net.Interfaces()
-	if err != nil || len(ifs) == 0 {
+	if err != nil {
 		t.Skip("no interfaces available")
 	}
-	cfg := strings.Replace(testExporterJSON, `"eth0"`, `"`+ifs[0].Name+`"`, 1)
+	var name string
+	for _, iface := range ifs {
+		if iface.Flags&net.FlagLoopback == 0 {
+			name = iface.Name
+			break
+		}
+	}
+	if name == "" {
+		t.Skip("no non-loopback interface available")
+	}
+	cfg := strings.Replace(testExporterJSON, `"eth0"`, `"`+name+`"`, 1)
 	var out, errOut bytes.Buffer
 	if code := run([]string{"doctor", "--config", writeCfg(t, cfg)}, &out, &errOut); code != 0 {
 		t.Fatalf("doctor exit = %d, want 0 (stderr=%q)", code, errOut.String())
