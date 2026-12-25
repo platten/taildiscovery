@@ -36,9 +36,9 @@ printf '[server]\nallow-interfaces=%s\nuse-ipv6=no\n[wide-area]\nenable-wide-are
 # Avahi chroots after reading this config; its reload is not supported here.
 # Clear stale runtime files from any previous run in this writable layer;
 # dbus-daemon refuses to start while a pid file exists.
-rm -f /run/dbus/pid /run/dbus/system_bus_socket
+rm -f /run/dbus/pid /run/dbus/system_bus_socket /run/avahi-daemon/pid
 dbus-daemon --system --fork
-avahi-daemon -f /run/taildiscovery-avahi.conf -D
+avahi-daemon --no-chroot -f /run/taildiscovery-avahi.conf -D
 # Verify the private bus actually serves Avahi before starting tsnet.
 dbus-send --system --print-reply --reply-timeout=3000 --dest=org.freedesktop.Avahi \
     / org.freedesktop.Avahi.Server.GetVersionString >/dev/null

@@ -9,7 +9,7 @@
   <Registry>https://hub.docker.com/</Registry>
   <Network>host</Network>
   <Privileged>false</Privileged>
-  <ExtraParams>--cap-drop=NET_ADMIN --cap-drop=NET_RAW --security-opt=no-new-privileges:true --stop-timeout=15</ExtraParams>
+  <ExtraParams>--cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add SETPCAP --security-opt=no-new-privileges:true --stop-timeout=15</ExtraParams>
   <Support>https://github.com/platten/taildiscovery</Support>
   <Description>Discovers approved DNS-SD services on the LAN and republishes them over Tailscale. Runs its own Avahi daemon + system D-Bus; requires host networking.</Description>
   <Category>Network:DNS</Category>

@@ -13,8 +13,11 @@ services:
     container_name: taildiscovery-exporter
     network_mode: host
     cap_drop:
-      - NET_ADMIN
-      - NET_RAW
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - SETPCAP
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
@@ -34,8 +37,11 @@ services:
   #   container_name: taildiscovery-importer
   #   network_mode: host
   #   cap_drop:
-  #     - NET_ADMIN
-  #     - NET_RAW
+  #     - ALL
+  #   cap_add:
+  #     - SETUID
+  #     - SETGID
+  #     - SETPCAP
   #   restart: unless-stopped
   #   environment:
   #     TAILDISCOVERY_CONFIG: /config/importer.json

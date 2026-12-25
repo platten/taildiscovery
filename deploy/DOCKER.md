@@ -60,7 +60,7 @@ or enter these settings manually:
 - Network: **Host** (needed for this packaging to use the selected LAN NIC).
   No Docker port mappings. The API listens inside embedded Tailscale only.
 - Privileged: **Off**. Extra Parameters:
-  `--cap-drop=NET_ADMIN --cap-drop=NET_RAW --security-opt=no-new-privileges:true --stop-timeout=15`.
+  `--cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add SETPCAP --security-opt=no-new-privileges:true --stop-timeout=15`.
 - Volume mappings: appdata config → `/config` (read-only); private state →
   `/state` (read/write). The bootstrap starts its own D-Bus and Avahi;
   TailDiscovery then runs as UID 65532 with no capabilities.
