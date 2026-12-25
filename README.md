@@ -15,14 +15,16 @@ Architecture decisions: `docs/architecture.md`. Threat model:
 
 Standard-library core is implemented and tested: strict JSON config, domain
 validation, export/import policy, bounded clock-driven catalogue, versioned
-snapshot protocol, authenticated HTTP handler (authorizer interface),
-importer client, reconciliation engine, and Avahi adapters behind transport
-interfaces (contract-tested with fakes).
+snapshot protocol, authenticated HTTP handler, importer client,
+reconciliation engine, and application composition. Real Avahi D-Bus
+(`internal/avahi`) and tsnet (`internal/tailnet`) adapters are implemented
+and unit-tested at their parsing/authorization boundaries; `run` is wired
+to them.
 
-**Not yet verified on real hardware:** the Avahi D-Bus transport and the
-`tsnet` transport. `run` therefore fails closed until those integration
-adapters land (milestones 3/4 gates). No real tailnet, Avahi daemon, or Pi
-acceptance has been claimed — see `docs/evidence.md`.
+**Not yet verified on real hardware:** live Avahi daemon behavior,
+test-tailnet authorization/revocation, and Pi execution (milestones
+3/4/6/8 gates). No real tailnet, Avahi daemon, or Pi acceptance has been
+claimed — see `docs/evidence.md`.
 
 ## Build and test
 

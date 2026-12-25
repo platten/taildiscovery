@@ -16,35 +16,56 @@ not been collected in this environment.
 
 ## Milestone 1 — config, domain, policy
 
-Filled in after M1 test run.
+| ID | Result | Evidence |
+|---|---|---|
+| CFG-01..04 | PASS | `go test ./internal/config/` — strict decode, defaults only for limits, role/interface checks |
+| DOM-01..04 | PASS | `go test ./internal/model/` + `FuzzDecodeService` 10s smoke |
+| POL-01..05 | PASS | `go test ./internal/policy/` — first-rule-wins, TXT stripping, empty policy denies |
 
 ## Milestone 2 — catalogue
 
-Filled in after M2 test run.
+CAT-01..08 PASS — `go test -race ./internal/catalog/` (fake clock, caps,
+tombstones, per-scope revisions).
 
 ## Milestone 3 — Avahi collector
 
-Contract tests with fake D-Bus transport. Real-daemon acceptance
-(AV-07/AV-08) is **UNVERIFIED** — requires Linux + Avahi.
+Contract tests with fake transports PASS (`go test -race ./internal/discovery/`).
+Real D-Bus adapter implemented in `internal/avahi` (ResolveService parsing,
+browser signal mapping unit-tested). Real-daemon acceptance (AV-07/AV-08)
+is **UNVERIFIED** — requires Linux + Avahi. Freshness semantics: Avahi
+D-Bus exposes no remaining TTL, so collectors claim Freshness=0 and rely
+on remove/failure signals; withdrawal on abrupt device failure is
+unverified against a real daemon.
 
 ## Milestone 4 — authenticated API
 
-Handler tests with fake authorizer. Real `tsnet`/`WhoIs` acceptance
-(API-08) is **UNVERIFIED** — requires a test tailnet.
+Handler tests with fake authorizer PASS (`go test ./internal/tailnet/`);
+`PeerAuthorizer` (WhoIs → stable ID + tag + site, fail-closed) and
+`ListenTLS`/`DialClient` adapters implemented. Real `tsnet`/`WhoIs`
+acceptance (API-08, revocation, TLS hostname) is **UNVERIFIED** — requires
+a test tailnet with MagicDNS + HTTPS certificates enabled. `ListenTLS`
+fails rather than falling back to plain HTTP.
 
 ## Milestone 5 — importer / reconciliation
 
-Filled in after M5 test run.
+IMP-01..10 PASS — `go test -race ./internal/importer/ ./internal/reconcile/`
+(HTTPS client classification, idempotent reconcile, lease/sync-loss
+withdrawal, publisher failure not marked applied).
 
 ## Milestone 6 — Avahi publication
 
-Contract tests with fake D-Bus transport. Feasibility gate PUB-01/PUB-07
-(real Avahi publishing a non-local routed endpoint, real clients) is
-**UNVERIFIED**.
+Contract tests with fake D-Bus transport PASS (`go test ./internal/publish/`).
+Real entry-group adapter implemented in `internal/avahi` (parsers and
+signal mapping unit-tested). Feasibility gate PUB-01/PUB-07 (real Avahi
+publishing a non-local routed endpoint, real clients) is **UNVERIFIED**.
 
 ## Milestone 7 — application integration
 
-Filled in after M7 test run.
+APP-01..06 PASS — `go test -race ./internal/app/ ./cmd/...` (role wiring,
+collector failure shuts server down, shutdown withdraws, logs contain no
+TXT). `run` is wired to real tsnet + Avahi adapters; without a control
+server / D-Bus daemon it fails at startup. Live two-LAN E2E is
+**UNVERIFIED**.
 
 ## Milestone 8 — Pi hardening
 

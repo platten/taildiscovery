@@ -9,13 +9,19 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/platten/taildiscovery/internal/app"
+	"github.com/platten/taildiscovery/internal/avahi"
 	"github.com/platten/taildiscovery/internal/config"
+	"github.com/platten/taildiscovery/internal/discovery"
+	"github.com/platten/taildiscovery/internal/importer"
 	"github.com/platten/taildiscovery/internal/observe"
+	"github.com/platten/taildiscovery/internal/publish"
+	"github.com/platten/taildiscovery/internal/tailnet"
 )
 
 // version is set at build time via -ldflags "-X main.version=<value>".
@@ -130,10 +136,10 @@ func checkInterface(name string) error {
 	return fmt.Errorf("interface %q does not exist", name)
 }
 
-// runApp validates the config first, then dispatches to the role entry
-// point with signal-driven cancellation. This build ships no Avahi D-Bus
-// or tsnet transport adapters, so Run* fails closed (non-nil deps
-// required) instead of listening anywhere or publishing anything.
+// runApp validates the config first, then brings up the tsnet server
+// and dispatches to the role entry point with signal-driven
+// cancellation. Exporter: Avahi collector + WhoIs authorizer +
+// ListenTLS. Importer: tsnet dial client + Avahi entry-group publisher.
 func runApp(args []string, stdout, stderr io.Writer) int {
 	var path string
 	for i := 0; i < len(args); i++ {
@@ -162,18 +168,67 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	logger := observe.NewLogger(os.Stderr)
-	var runErr error
-	switch cfg.Role {
-	case config.RoleExporter:
-		runErr = app.RunExporter(ctx, cfg, app.ExporterDeps{Logger: logger})
-	case config.RoleImporter:
-		runErr = app.RunImporter(ctx, cfg, app.ImporterDeps{})
-	default:
-		fmt.Fprintf(stderr, "run: unsupported role %q\n", cfg.Role)
+	srv, err := tailnet.StartServer(ctx, cfg, logger)
+	if err != nil {
+		fmt.Fprintf(stderr, "run: %v\n", err)
 		return 1
 	}
-	if runErr != nil {
-		fmt.Fprintf(stderr, "run: %v\n", runErr)
+	defer srv.Close()
+	switch cfg.Role {
+	case config.RoleExporter:
+		whois, err := tailnet.LocalClient(srv)
+		if err != nil {
+			fmt.Fprintf(stderr, "run: %v\n", err)
+			return 1
+		}
+		types := make([]string, 0, len(cfg.ExportPolicy.Rules))
+		seen := make(map[string]bool)
+		for _, rule := range cfg.ExportPolicy.Rules {
+			if !seen[rule.ServiceType] {
+				seen[rule.ServiceType] = true
+				types = append(types, rule.ServiceType)
+			}
+		}
+		collector := discovery.NewAvahiCollector(discovery.Options{
+			Site: cfg.Site, Interface: cfg.LANInterface,
+			InterfaceResolver: avahi.EntryGroupTransport{},
+			Transport:         avahi.Transport{},
+			Resolver:          avahi.Resolver{},
+			Types:             types,
+		})
+		if err := app.RunExporter(ctx, cfg, app.ExporterDeps{
+			Collector:  collector,
+			Authorizer: tailnet.NewPeerAuthorizer(whois, cfg.Site, cfg.Peers),
+			Serve: func(sctx context.Context, handler http.Handler) error {
+				return tailnet.ServeTLS(sctx, srv, handler)
+			},
+			Logger: logger,
+		}); err != nil {
+			fmt.Fprintf(stderr, "run: %v\n", err)
+			return 1
+		}
+	case config.RoleImporter:
+		fetcher, err := importer.NewHTTPClient(
+			"https://"+cfg.Exporter.Hostname+":443/v1/catalog",
+			tailnet.DialClient(srv), cfg.Limits.MaxRequestBytes)
+		if err != nil {
+			fmt.Fprintf(stderr, "run: %v\n", err)
+			return 1
+		}
+		pub, err := publish.NewAvahiPublisher(
+			avahi.EntryGroupTransport{}, avahi.EntryGroupTransport{}, cfg.PublishInterface)
+		if err != nil {
+			fmt.Fprintf(stderr, "run: %v\n", err)
+			return 1
+		}
+		if err := app.RunImporter(ctx, cfg, app.ImporterDeps{
+			Fetcher: fetcher, Publisher: pub,
+		}); err != nil {
+			fmt.Fprintf(stderr, "run: %v\n", err)
+			return 1
+		}
+	default:
+		fmt.Fprintf(stderr, "run: unsupported role %q\n", cfg.Role)
 		return 1
 	}
 	return 0

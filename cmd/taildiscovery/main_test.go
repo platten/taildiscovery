@@ -47,18 +47,13 @@ func TestValidateConfigEmptyPathFails(t *testing.T) {
 	}
 }
 
-func TestRunFailClosedWithoutTransports(t *testing.T) {
-	for _, cfg := range []string{
-		"../../deploy/config/exporter.json", "../../deploy/config/importer.json",
-	} {
-		var out, errOut bytes.Buffer
-		if code := run([]string{"run", "--config", cfg}, &out, &errOut); code == 0 {
-			t.Fatalf("run %s exit = 0, want nonzero (no transports in this build)", cfg)
-		}
-	}
+func TestRunBadArgsFail(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := run([]string{"run", "--config", "/nonexistent/nope.json"}, &out, &errOut); code == 0 {
 		t.Fatal("run with missing config exit = 0, want nonzero")
+	}
+	if code := run([]string{"run"}, &out, &errOut); code == 0 {
+		t.Fatal("run without --config exit = 0, want nonzero")
 	}
 }
 
