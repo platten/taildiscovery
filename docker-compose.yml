@@ -1,0 +1,47 @@
+# TailDiscovery on Docker — exporter and importer share one image.
+# Host networking is required: Avahi needs the host's LAN interface for
+# mDNS multicast and raw sockets. Do not also run avahi-daemon on the
+# host — the container owns discovery.
+#
+#   docker compose up -d taildiscovery-exporter
+#
+# First run: set TS_AUTHKEY (one-time, scoped, short-lived) or leave it
+# unset and approve the enrollment URL printed in the container logs.
+services:
+  taildiscovery-exporter:
+    build: .
+    image: taildiscovery:dev
+    container_name: taildiscovery-exporter
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    restart: unless-stopped
+    environment:
+      TAILDISCOVERY_CONFIG: /config/exporter.json
+      # TS_AUTHKEY: tskey-client-...   # first enrollment only
+    volumes:
+      - ./docker/config:/config:ro
+      - taildiscovery-exporter-state:/state
+    stop_grace_period: 15s
+
+  # Remote site: uncomment and point at your importer.json.
+  # taildiscovery-importer:
+  #   build: .
+  #   image: taildiscovery:dev
+  #   container_name: taildiscovery-importer
+  #   network_mode: host
+  #   cap_add:
+  #     - NET_ADMIN
+  #     - NET_RAW
+  #   restart: unless-stopped
+  #   environment:
+  #     TAILDISCOVERY_CONFIG: /config/importer.json
+  #   volumes:
+  #     - ./docker/config:/config:ro
+  #     - taildiscovery-importer-state:/state
+  #   stop_grace_period: 15s
+
+volumes:
+  taildiscovery-exporter-state:
+  # taildiscovery-importer-state:

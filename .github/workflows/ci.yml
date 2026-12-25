@@ -32,3 +32,17 @@ jobs:
           go test ./internal/protocol -run '^$' -fuzz=FuzzDecodeSnapshot -fuzztime=20s
       - name: ARM64 cross-build (build only, not execution)
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o /tmp/taildiscovery-linux-arm64 ./cmd/taildiscovery
+      - name: AMD64 cross-build (build only, not execution)
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/taildiscovery-linux-amd64 ./cmd/taildiscovery
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image (amd64, not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          tags: taildiscovery:ci
